@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# devk8s - throwaway kind (containerd) clusters wired to the local registry.
+#
+#   devk8s up   [name] [workers]   create cluster (default name: dev, workers: 0)
+#   devk8s down [name]             delete cluster
+#   devk8s ls                      list clusters
+#   devk8s kubeconfig [name]       print path of that cluster's own kubeconfig
+#
+# Every cluster can pull from localhost:5001, e.g.
+#   docker buildx build --platform linux/amd64,linux/arm64 -t localhost:5001/app:dev --push .
+#   kubectl create deploy app --image=localhost:5001/app:dev
+#
+# Each cluster also gets a separate kubeconfig in ~/.kube/kind-<name>.config,
+# so an agent can be given access to ONE cluster only (see claude-rc).
+set -euo pipefail
+REG_NAME=kind-registry
+REG_PORT="${DEVK8S_REGISTRY_PORT:-5001}"
+cmd="${1:-help}"; name="${2:-dev}"; workers="${3:-0}"
+
+ensure_registry() {
+  if ! docker inspect "$REG_NAME" >/dev/null 2>&1; then
+    docker run -d --restart=always --name "$REG_NAME" -p "127.0.0.1:${REG_PORT}:5000" registry:2 >/dev/null
+  fi
+  [[ "$(docker inspect -f '{{.State.Running}}' "$REG_NAME")" == true ]] || docker start "$REG_NAME" >/dev/null
+}
+
+case "$cmd" in
+  up)
+    ensure_registry
+    if kind get clusters 2>/dev/null | grep -qx "$name"; then
+      echo "cluster '$name' already exists"
+    else
+      {
+        echo "kind: Cluster"
+        echo "apiVersion: kind.x-k8s.io/v1alpha4"
+        echo "name: $name"
+        echo "containerdConfigPatches:"
+        echo "- |-"
+        echo "  [plugins.\"io.containerd.grpc.v1.cri\".registry]"
+        echo "    config_path = \"/etc/containerd/certs.d\""
+        echo "nodes:"
+        echo "- role: control-plane"
+        for ((i = 0; i < workers; i++)); do echo "- role: worker"; done
+      } | kind create cluster --config=-
+    fi
+    # Point "localhost:PORT" inside every node at the registry container.
+    dir="/etc/containerd/certs.d/localhost:${REG_PORT}"
+    for node in $(kind get nodes --name "$name"); do
+      docker exec "$node" mkdir -p "$dir"
+      printf '[host."http://%s:5000"]\n' "$REG_NAME" | docker exec -i "$node" cp /dev/stdin "$dir/hosts.toml"
+    done
+    if [[ "$(docker inspect -f '{{json .NetworkSettings.Networks.kind}}' "$REG_NAME")" == null ]]; then
+      docker network connect kind "$REG_NAME"
+    fi
+    kubectl --context "kind-$name" apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: local-registry-hosting
+  namespace: kube-public
+data:
+  localRegistryHosting.v1: |
+    host: "localhost:${REG_PORT}"
+    help: "https://kind.sigs.k8s.io/docs/user/local-registry/"
+YAML
+    mkdir -p "$HOME/.kube"
+    kind get kubeconfig --name "$name" > "$HOME/.kube/kind-$name.config"
+    chmod 600 "$HOME/.kube/kind-$name.config"
+    echo "ready: context kind-$name | own kubeconfig: ~/.kube/kind-$name.config | registry: localhost:${REG_PORT}"
+    ;;
+  down) kind delete cluster --name "$name"; rm -f "$HOME/.kube/kind-$name.config" ;;
+  ls)   kind get clusters ;;
+  kubeconfig) echo "$HOME/.kube/kind-$name.config" ;;
+  *)    sed -n '2,17p' "$0" ;;
+esac

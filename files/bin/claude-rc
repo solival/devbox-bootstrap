@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# claude-rc - always-on Claude Code Remote Control servers, one per project,
+#             each running in its own git worktree inside tmux.
+#
+#   claude-rc init <repo-dir>    create <repo>-claude worktree (branch claude/base)
+#                                and register it
+#   claude-rc first-run [dir]    run once in the foreground to answer the trust /
+#                                "Enable Remote Control?" prompts (needed once)
+#   claude-rc start [dir...]     start servers in tmux (default: all registered)
+#   claude-rc stop  [dir...]     stop them
+#   claude-rc attach <dir>       attach to a server's tmux session (detach: Ctrl-b d)
+#   claude-rc ls                 registered projects and their state
+#
+# You keep editing <repo>; Claude works in <repo>-claude and in the per-session
+# worktrees that "--spawn worktree" creates. Review its branches, then merge.
+#
+# If ~/.kube/kind-claude.config exists (from "devk8s up claude"), the servers
+# get KUBECONFIG pointing ONLY at that cluster.
+set -euo pipefail
+REG="${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/projects"
+CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
+KCFG="${CLAUDE_KUBECONFIG:-$HOME/.kube/kind-claude.config}"
+SPAWN="${CLAUDE_RC_SPAWN:-worktree}"
+mkdir -p "$(dirname "$REG")"; touch "$REG"
+
+sess() { echo "rc-$(basename "$1" | tr -c 'A-Za-z0-9_\n-' '_')"; }
+dirs_or_all() { if (($#)); then for d in "$@"; do realpath "$d"; done; else grep -v '^\s*$' "$REG" || true; fi; }
+env_prefix() { if [[ -f "$KCFG" ]]; then printf 'export KUBECONFIG=%q; ' "$KCFG"; fi; }
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  init)
+    repo="$(realpath "${1:?repo dir required}")"
+    top="$(git -C "$repo" rev-parse --show-toplevel)"
+    wt="${top}-claude"
+    if [[ ! -d "$wt" ]]; then
+      if git -C "$top" show-ref --verify --quiet refs/heads/claude/base; then
+        git -C "$top" worktree add "$wt" claude/base
+      else
+        git -C "$top" worktree add -b claude/base "$wt"
+      fi
+    fi
+    grep -qxF "$wt" "$REG" || echo "$wt" >> "$REG"
+    echo "registered $wt"
+    echo "next: claude-rc first-run $wt   (once), then: claude-rc start"
+    ;;
+  first-run)
+    d="$(realpath "${1:-.}")"; cd "$d"
+    echo "Answer the prompts, check the URL works, then press Ctrl-C."
+    if [[ -f "$KCFG" ]]; then export KUBECONFIG="$KCFG"; fi
+    "$CLAUDE_BIN" remote-control --spawn "$SPAWN"
+    ;;
+  start)
+    while read -r d; do
+      [[ -n "$d" ]] || continue
+      s="$(sess "$d")"
+      if tmux has-session -t "$s" 2>/dev/null; then echo "$s already running"; continue; fi
+      loop="$(env_prefix)"
+      loop+="while true; do $(printf '%q' "$CLAUDE_BIN") remote-control --spawn $SPAWN; "
+      loop+="echo 'claude remote-control exited - restarting in 15s'; sleep 15; done"
+      tmux new-session -d -s "$s" -c "$d" "bash -lc $(printf '%q' "$loop")"
+      echo "started $s ($d)"
+    done < <(dirs_or_all "$@")
+    ;;
+  stop)
+    while read -r d; do
+      [[ -n "$d" ]] || continue
+      tmux kill-session -t "$(sess "$d")" 2>/dev/null && echo "stopped $(sess "$d")" || true
+    done < <(dirs_or_all "$@")
+    ;;
+  attach) tmux attach -t "$(sess "$(realpath "${1:?dir required}")")" ;;
+  ls)
+    while read -r d; do
+      [[ -n "$d" ]] || continue
+      st=stopped; tmux has-session -t "$(sess "$d")" 2>/dev/null && st=running
+      printf '%-8s %s\n' "$st" "$d"
+    done < <(dirs_or_all)
+    ;;
+  *) sed -n '2,21p' "$0" ;;
+esac

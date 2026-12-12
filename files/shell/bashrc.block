@@ -1,0 +1,7 @@
+# >>> devbox >>>
+# Managed by dev-vm-bootstrap - this block is replaced on every run.
+export PATH="$HOME/.local/bin:$PATH"
+alias k=kubectl
+type __start_kubectl >/dev/null 2>&1 && complete -o default -F __start_kubectl k
+command -v direnv >/dev/null && eval "$(direnv hook bash)"
+# <<< devbox <<<

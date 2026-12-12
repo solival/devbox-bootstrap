@@ -1,0 +1,24 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Secrets and local overrides - this repo is public
+.env
+.env.*
+*.local
+*.pem
+*.key
+
+# Scratch and logs
+scratch/
+tmp/
+*.log
+*.bak
+
+# Claude Code local settings
+.claude/settings.local.json

@@ -1,0 +1,11 @@
+# ~/.zshrc - created once by dev-vm-bootstrap; this file is yours.
+# The shared setup lives in ~/.config/devbox/zshrc and is refreshed on every
+# bootstrap run.
+
+# Extra oh-my-zsh plugins, loaded on top of the shared list, e.g.
+#   devbox_plugins=(zsh-autosuggestions terraform)
+devbox_plugins=()
+
+source "$HOME/.config/devbox/zshrc"
+
+# Your own settings below.

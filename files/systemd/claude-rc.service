@@ -1,0 +1,12 @@
+[Unit]
+Description=Claude Code Remote Control servers (tmux, see claude-rc)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/claude-rc start
+ExecStop=/usr/local/bin/claude-rc stop
+
+[Install]
+WantedBy=default.target
