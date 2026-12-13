@@ -1,0 +1,9 @@
+# Managed by dev-vm-bootstrap - overwritten on every run.
+# Read by prometheus-node-exporter.service (EnvironmentFile); systemd splits
+# ARGS on whitespace, so no spaces inside a flag value. No backslashes either:
+# they would need escaping twice.
+#
+# A small collector set (cpu, disk, filesystem, memory, network) plus loadavg,
+# uname and time, which the kube-prometheus-stack node dashboards use. veth,
+# br- and docker0 are the many short-lived interfaces of Docker and kind.
+ARGS="--web.listen-address=:9100 --collector.disable-defaults --collector.cpu --collector.diskstats --collector.filesystem --collector.loadavg --collector.meminfo --collector.netdev --collector.uname --collector.time --collector.netdev.device-exclude=^(veth.*|br-.*|docker0)$ --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/) --collector.filesystem.fs-types-exclude=^(tmpfs|autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$"

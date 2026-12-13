@@ -15,6 +15,8 @@ a human and AI coding agents. See README.md for what it installs and why.
   - `shell/` zsh/bash config; `*.block` files are marked blocks
   - `git/devbox.gitconfig` git aliases and defaults (included, not copied)
   - `aws/awscli.pub` AWS CLI signing key (fingerprint pinned in `AWSCLI_KEY_FPR`)
+  - `node-exporter/` flags for Debian's prometheus-node-exporter (`ARGS`;
+    systemd splits it on whitespace, so no spaces or backslashes in values)
 
 ## Rules
 
@@ -31,8 +33,9 @@ a human and AI coding agents. See README.md for what it installs and why.
   (like the SSH password lines) may be appended by the script.
 - `die` for anything that must stop the run; `warn` (collected and printed at
   the end) for optional parts; `apt_optional` for packages that may be missing.
-- Run user-level work with `as_user cmd args...` (stdin is /dev/null, so
-  nothing can wait on the terminal) (argv, uses `runuser`, not
+- `main` runs with stdin from /dev/null: never prompt, never read the
+  terminal.
+- Run user-level work with `as_user cmd args...` (argv, uses `runuser`, not
   sudo, so it works with sudo-rs). Pipelines: `as_user bash -c '...'`.
 - Verify downloads: `verify_sha256` when upstream publishes sums, a pinned PGP
   key when it signs. Find latest versions with `gh_latest` (release redirect,
@@ -72,8 +75,8 @@ First tested 2026-12-13 on Ubuntu 26.04.1 (Hyper-V Gen 2, x86_64, 16 GB).
       untouched, installed tools skipped
 - [x] A run from a clone in a terminal completes (run 4). Run 2 failed in the
       self-check (SIGPIPE: `docker buildx inspect | awk '...exit'` under
-      `pipefail`). Run 3 hung there: `zsh -i` got the terminal on stdin and was
-      stopped by SIGTTOU (fixed: `as_user` uses `</dev/null`)
+      `pipefail`). Runs 3 and 5 hung: `zsh -i`, then `apt-get`, got the
+      terminal on stdin and were stopped by SIGTTOU (fixed: `main </dev/null`)
 - [x] `as_user` via `runuser`, and `sudo env ...` under sudo-rs
 - [x] uutils coreutils: `install -D -o -g`, `sha256sum` behave
 - [x] SSH key login works; password login refused
@@ -94,6 +97,8 @@ First tested 2026-12-13 on Ubuntu 26.04.1 (Hyper-V Gen 2, x86_64, 16 GB).
 - [x] Rex installer works as root, non-interactively (server not enabled;
       `rex -S ssh://host` starts one on demand)
 - [x] Hyper-V kvp daemon active
+- [x] Node exporter: target `up` in kube-prometheus-stack as `devbox:9100`
+      (hostname resolved from pods; ufw allows only the k3s node), ~210 series
 
 ## Ideas not done yet
 

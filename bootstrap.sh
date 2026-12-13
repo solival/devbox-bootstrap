@@ -13,6 +13,7 @@
 #   * Claude Code, pi, opencode, Herdr and Rex
 #   * zsh + oh-my-zsh, neovim (LazyVim), fzf, bat, eza, lazygit, git aliases
 #   * SSH hardened for key login, tuned for VS Code Remote-SSH
+#   * Prometheus node exporter (scraped by an external Prometheus)
 #   * Helper commands (files/bin):
 #       devk8s     - create/delete kind clusters wired to the local registry
 #       claude-rc  - git-worktree setup + always-on Claude Remote Control
@@ -38,6 +39,9 @@
 #   INSTALL_PI            1|0  pi coding agent (npm)                        [1]
 #   INSTALL_OPENCODE      1|0  opencode coding agent                        [1]
 #   INSTALL_AWSCLI        1|0  AWS CLI v2                                   [1]
+#   INSTALL_NODE_EXPORTER 1|0  Prometheus node exporter on :9100           [1]
+#   METRICS_ALLOW_FROM    IPs/CIDRs (space or comma separated) allowed to
+#                         scrape :9100 through ufw (unset = port closed)
 #   INSTALL_REX           1|0  Rex terminal server (Superlogical)          [1]
 #   INSTALL_HERDR         1|0  Herdr agent multiplexer                     [1]
 #   INSTALL_TAILSCALE     1|0  Tailscale (reach the VM from anywhere)      [0]
@@ -51,6 +55,7 @@
 #
 # The whole script is inside main(), called on the last line, so a partly
 # downloaded copy piped into bash does nothing.
+# main's stdin is /dev/null, so nothing in the run can wait on the terminal.
 # =============================================================================
 set -Eeuo pipefail
 
@@ -69,6 +74,8 @@ INSTALL_NVIM="${INSTALL_NVIM:-1}"
 INSTALL_PI="${INSTALL_PI:-1}"
 INSTALL_OPENCODE="${INSTALL_OPENCODE:-1}"
 INSTALL_AWSCLI="${INSTALL_AWSCLI:-1}"
+INSTALL_NODE_EXPORTER="${INSTALL_NODE_EXPORTER:-1}"
+METRICS_ALLOW_FROM="${METRICS_ALLOW_FROM:-}"
 INSTALL_REX="${INSTALL_REX:-1}"
 INSTALL_HERDR="${INSTALL_HERDR:-1}"
 INSTALL_TAILSCALE="${INSTALL_TAILSCALE:-0}"
@@ -327,6 +334,14 @@ main() {
   info "inbound: SSH only (the registry and clusters listen on 127.0.0.1)"
 
   # ---------------------------------------------------------------------------
+  # Monitoring: node exporter for an external Prometheus
+  # ---------------------------------------------------------------------------
+  if [[ "$INSTALL_NODE_EXPORTER" == 1 ]]; then
+    step "Prometheus node exporter (:9100)"
+    install_node_exporter
+  fi
+
+  # ---------------------------------------------------------------------------
   # Apt repositories: Docker, GitHub CLI
   # ---------------------------------------------------------------------------
   step "Docker Engine + GitHub CLI"
@@ -583,6 +598,29 @@ main() {
 # -----------------------------------------------------------------------------
 # Install steps used by main
 # -----------------------------------------------------------------------------
+install_node_exporter() {
+  # Debian's package: systemd unit, own "prometheus" user, security updates via
+  # unattended-upgrades. --no-install-recommends skips the textfile collectors.
+  apt-get install -y --no-install-recommends prometheus-node-exporter >/dev/null
+  put node-exporter/prometheus-node-exporter.default /etc/default/prometheus-node-exporter 0644
+  systemctl enable prometheus-node-exporter >/dev/null 2>&1
+  systemctl restart prometheus-node-exporter
+  info "$(prometheus-node-exporter --version 2>&1 | awk 'NR == 1')"
+
+  # ufw keeps existing rules, so re-runs don't duplicate them. A source removed
+  # from METRICS_ALLOW_FROM stays allowed: delete it with "ufw delete".
+  local src
+  if [[ -z "$METRICS_ALLOW_FROM" ]]; then
+    warn "METRICS_ALLOW_FROM is unset - :9100 is closed in ufw, Prometheus can't scrape this VM"
+    return
+  fi
+  for src in ${METRICS_ALLOW_FROM//,/ }; do
+    ufw allow from "$src" to any port 9100 proto tcp comment node-exporter >/dev/null \
+      || die "ufw rejected METRICS_ALLOW_FROM entry '$src'"
+    info "ufw: allow $src -> :9100"
+  done
+}
+
 install_awscli() {
   local zip="awscli-exe-linux-$UARCH.zip" gnupg="$TMP/gnupg" ok=0
   curl -fsSLo "$TMP/$zip"     "https://awscli.amazonaws.com/$zip"     || return 1
@@ -688,6 +726,13 @@ self_check() {
   else
     warn "could not run a foreign-arch container (check binfmt after reboot)"
   fi
+  if [[ "$INSTALL_NODE_EXPORTER" == 1 ]]; then
+    if curl -fsS http://127.0.0.1:9100/metrics 2>/dev/null | grep '^node_filesystem_avail_bytes' >/dev/null; then
+      info "node exporter: OK"
+    else
+      warn "node exporter not answering on :9100 (systemctl status prometheus-node-exporter)"
+    fi
+  fi
   if curl -fsS "http://127.0.0.1:${REGISTRY_PORT}/v2/" >/dev/null; then
     info "registry: OK"
   else
@@ -766,4 +811,7 @@ EOF
   fi
 }
 
-main "$@"
+# stdin from /dev/null: run from a terminal, apt/dpkg helpers, installers and
+# "zsh -i" would otherwise try to use it and get stopped by SIGTTOU/SIGTTIN,
+# hanging the run. (sudo has already read the password by now.)
+main "$@" </dev/null

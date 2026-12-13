@@ -62,6 +62,7 @@ nothing.
 | Shell | **zsh** (default) + oh-my-zsh, autosuggestions/completions/syntax-highlighting; bash kept working |
 | CLI tools | neovim + LazyVim, fzf, bat, eza, fd, ripgrep, lazygit, procs, btop, htop, direnv, jq, 7zip, unp, shellcheck |
 | Git | your aliases (`st`, `co`, `hist`, `bl`, ...), `pull.ff only`, `init.defaultBranch main` |
+| Monitoring | Prometheus node exporter on `:9100`, for a Prometheus elsewhere (see [Monitoring](#monitoring)) |
 | System | SSH key login only, ufw (SSH in only), inotify/`max_map_count` tuning, root LV grown to the full disk, Hyper-V integration services |
 
 Download checks: kubectl, kind, helm, Node.js and uv are verified against their
@@ -141,6 +142,8 @@ Pass as environment variables (`sudo env NAME=value ... bash`).
 | `INSTALL_NVIM` | `1` | LazyVim starter config |
 | `INSTALL_PI` / `INSTALL_OPENCODE` | `1` | agent CLIs |
 | `INSTALL_AWSCLI` | `1` | AWS CLI v2 |
+| `INSTALL_NODE_EXPORTER` | `1` | Prometheus node exporter on `:9100` |
+| `METRICS_ALLOW_FROM` | – | IPs/CIDRs allowed to reach `:9100` (space or comma separated); unset = port stays closed |
 | `INSTALL_REX` / `INSTALL_HERDR` | `1` | agent multiplexers |
 | `INSTALL_TAILSCALE` / `INSTALL_TILT` | `0` | optional extras |
 | `EXTEND_ROOT_LV` | `1` | grow the root LVM volume to fill the disk |
@@ -216,6 +219,43 @@ and run with `uv run --script`, so nothing is installed into the system Python:
 # dependencies = ["httpx"]
 # ///
 import httpx
+```
+
+## Monitoring
+
+The VM runs Debian's `prometheus-node-exporter` on port 9100. It uses a small
+set of collectors (`files/node-exporter/`), and the interfaces and mounts of
+Docker and kind are excluded. ufw blocks the port unless you allow the
+Prometheus host:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/solival/dev-vm-bootstrap/main/bootstrap.sh \
+  | sudo env METRICS_ALLOW_FROM=<prometheus-node-ip-or-cidr> bash
+```
+
+Pods leave a k3s cluster with their node's IP, so for a Prometheus in k3s that
+means the node IP(s). Removing an address from `METRICS_ALLOW_FROM` does not
+remove its ufw rule; use `sudo ufw status numbered` and `sudo ufw delete <n>`.
+
+For kube-prometheus-stack, add a `ScrapeConfig` that matches the chart's
+selector (`release: <helm release name>`):
+
+```yaml
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: devbox
+  namespace: prometheus
+  labels:
+    release: prometheus
+spec:
+  staticConfigs:
+    - targets: ["devbox:9100"]       # hostname; the cluster's DNS must resolve it
+  relabelings:
+    - targetLabel: job
+      replacement: node-exporter     # reuse the stack's node dashboards and alerts
+    - targetLabel: instance
+      replacement: devbox
 ```
 
 ## VM settings
