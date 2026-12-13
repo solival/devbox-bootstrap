@@ -99,11 +99,14 @@ die()  { printf '%s[error]%s %s\n' "$c_red" "$c_off" "$*" >&2; exit 1; }
 # Run a command as the dev user (argv, no shell). For pipelines use
 #   as_user bash -c '...'
 # runuser instead of sudo: works the same with sudo-rs (Ubuntu's default sudo).
+# stdin is /dev/null: when the script runs from a terminal, an interactive
+# program (zsh -i, an installer that prompts) would otherwise grab the terminal
+# and get stopped by SIGTTOU/SIGTTIN, hanging the run.
 as_user() {
   (cd "$DEV_HOME" && runuser -u "$DEV_USER" -- env \
     HOME="$DEV_HOME" USER="$DEV_USER" LOGNAME="$DEV_USER" SHELL=/bin/bash \
     PATH="$DEV_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" \
-    "$@")
+    "$@" </dev/null)
 }
 
 # Latest release tag of a GitHub repo, without the (rate-limited) API.
@@ -506,7 +509,8 @@ main() {
     step "opencode"
     # Its installer always uses ~/.opencode/bin; link it into ~/.local/bin
     # instead of letting it edit the shell rc files.
-    if as_user bash -c 'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path' >/dev/null; then
+    # Quiet: its download progress bar would fill the log. Failures still warn.
+    if as_user bash -c 'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path' >/dev/null 2>&1; then
       as_user mkdir -p "$DEV_HOME/.local/bin"
       as_user ln -sf "$DEV_HOME/.opencode/bin/opencode" "$DEV_HOME/.local/bin/opencode"
       info "opencode $(as_user opencode --version 2>/dev/null || echo installed)"
@@ -549,7 +553,7 @@ main() {
   # Literal "~": git expands it, so the include works for whoever owns the file.
   # shellcheck disable=SC2088
   local inc='~/.config/devbox/gitconfig'
-  if ! as_user git config --global --get-all include.path 2>/dev/null | grep -qxF "$inc"; then
+  if ! as_user git config --global --get-all include.path 2>/dev/null | grep -xF "$inc" >/dev/null; then
     as_user git config --global --add include.path "$inc"
   fi
   if [[ -n "$GIT_USER_NAME" ]]; then as_user git config --global user.name "$GIT_USER_NAME"; fi
@@ -580,18 +584,26 @@ main() {
 # Install steps used by main
 # -----------------------------------------------------------------------------
 install_awscli() {
-  local zip="awscli-exe-linux-$UARCH.zip" gnupg="$TMP/gnupg"
+  local zip="awscli-exe-linux-$UARCH.zip" gnupg="$TMP/gnupg" ok=0
   curl -fsSLo "$TMP/$zip"     "https://awscli.amazonaws.com/$zip"     || return 1
   curl -fsSLo "$TMP/$zip.sig" "https://awscli.amazonaws.com/$zip.sig" || return 1
   install -d -m 700 "$gnupg"
-  gpg --homedir "$gnupg" --batch --quiet --import "$FILES/aws/awscli.pub" 2>/dev/null || return 1
-  gpg --homedir "$gnupg" --batch --with-colons --fingerprint 2>/dev/null \
-    | grep -q "^fpr:::::::::$AWSCLI_KEY_FPR:" || { warn "files/aws/awscli.pub has an unexpected fingerprint"; return 1; }
-  gpg --homedir "$gnupg" --batch --verify "$TMP/$zip.sig" "$TMP/$zip" 2>/dev/null \
-    || { warn "AWS CLI signature check failed (key in files/aws/awscli.pub may need a refresh)"; return 1; }
+  verify_awscli_sig "$gnupg" "$TMP/$zip" && ok=1
+  # gpg starts an agent for the temporary keyring; don't leave it running.
+  gpgconf --homedir "$gnupg" --kill all >/dev/null 2>&1 || true
+  ((ok)) || return 1
   unzip -q -o "$TMP/$zip" -d "$TMP/awscli" || return 1
   "$TMP/awscli/aws/install" -i /usr/local/aws-cli -b /usr/local/bin --update >/dev/null || return 1
   info "$(/usr/local/bin/aws --version)"
+}
+
+verify_awscli_sig() { # gnupg-home zip
+  gpg --homedir "$1" --batch --quiet --import "$FILES/aws/awscli.pub" 2>/dev/null || return 1
+  gpg --homedir "$1" --batch --with-colons --fingerprint 2>/dev/null \
+    | grep "^fpr:::::::::$AWSCLI_KEY_FPR:" >/dev/null \
+    || { warn "files/aws/awscli.pub has an unexpected fingerprint"; return 1; }
+  gpg --homedir "$1" --batch --verify "$2.sig" "$2" 2>/dev/null \
+    || { warn "AWS CLI signature check failed (key in files/aws/awscli.pub may need a refresh)"; return 1; }
 }
 
 install_node() {
@@ -666,7 +678,7 @@ self_check() {
   step "Self-check"
   docker buildx inspect --bootstrap >/dev/null 2>&1 || true
   local platforms other
-  platforms="$(docker buildx inspect 2>/dev/null | awk -F': ' '/Platforms/{print $2; exit}')"
+  platforms="$(docker buildx inspect 2>/dev/null | awk -F': ' '/Platforms/ && !n++ {print $2}')"
   info "buildx platforms: ${platforms:-unknown}"
   [[ "$platforms" == *arm64* && "$platforms" == *amd64* ]] \
     || warn "buildx does not list both amd64 and arm64 yet - a reboot usually fixes it"
@@ -685,7 +697,7 @@ self_check() {
   local t
   for t in node npm uv nvim fzf lazygit aws claude pi opencode herdr; do
     if as_user bash -c "command -v $t" >/dev/null 2>&1; then
-      info "$t: $(as_user "$t" --version 2>/dev/null | head -n 1)"
+      info "$t: $(as_user "$t" --version 2>/dev/null | awk 'NR == 1')"
     else
       case "$t" in
         aws)      [[ "$INSTALL_AWSCLI"   == 1 ]] || continue ;;

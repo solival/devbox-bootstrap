@@ -31,7 +31,8 @@ a human and AI coding agents. See README.md for what it installs and why.
   (like the SSH password lines) may be appended by the script.
 - `die` for anything that must stop the run; `warn` (collected and printed at
   the end) for optional parts; `apt_optional` for packages that may be missing.
-- Run user-level work with `as_user cmd args...` (argv, uses `runuser`, not
+- Run user-level work with `as_user cmd args...` (stdin is /dev/null, so
+  nothing can wait on the terminal) (argv, uses `runuser`, not
   sudo, so it works with sudo-rs). Pipelines: `as_user bash -c '...'`.
 - Verify downloads: `verify_sha256` when upstream publishes sums, a pinned PGP
   key when it signs. Find latest versions with `gh_latest` (release redirect,
@@ -40,6 +41,10 @@ a human and AI coding agents. See README.md for what it installs and why.
   Launchpad API (series `resolute`) before adding a download.
 - Global npm packages install as the dev user into `~/.local` (npm prefix);
   user binaries go to `~/.local/bin`, system binaries to `/usr/local/bin`.
+- `pipefail` is on: never end a pipeline with a reader that stops early
+  (`grep -q`, `head`, `awk '{...; exit}'`). The writer gets SIGPIPE and the
+  pipeline fails at random. Use `grep ... >/dev/null`, `awk 'NR == 1'`, or a
+  flag (`!n++`) instead.
 - Shell config must not change command output for agents: output-changing
   aliases go behind `[[ -z "${CLAUDECODE:-}" ]]`.
 - New option → add it to the header comment of `bootstrap.sh`, the Config block,
@@ -60,25 +65,35 @@ function, source the script without its last line:
 
 ## VM test checklist
 
-Nothing here has run on a real VM yet. Check on a fresh Ubuntu 26.04 Gen 2 VM:
+First tested 2026-12-13 on Ubuntu 26.04.1 (Hyper-V Gen 2, x86_64, 16 GB).
 
-- [ ] Full run, then a second run (idempotent; no duplicate blocks, no errors)
-- [ ] One-liner from GitHub with no clone present (fetches `files/`)
-- [ ] `as_user` via `runuser` and `sudo env ...` under sudo-rs
-- [ ] uutils coreutils: `install -D -o -g`, `sha256sum`, `realpath` behave
-- [ ] SSH key login works, password login off (`sshd -T | grep -i password`)
-- [ ] `qemu-user-binfmt` registers handlers with flag `F`; after a reboot
-      `docker buildx inspect` lists amd64 + arm64 and the busybox check passes
-- [ ] Docker repo for `resolute` installs cleanly
-- [ ] `devk8s up dev`: a pod pulls `localhost:5001/...` (containerd 2.x
-      `io.containerd.grpc.v1.cri` key in the patch is the likely break)
-- [ ] `claude-rc start` under `systemctl --user` after a reboot, nobody logged in
-- [ ] zsh is the login shell; `zsh -i` clean; Claude Code's Bash tool sees no
-      `cat`/`ls` aliases (confirms `CLAUDECODE` is set when it snapshots)
-- [ ] `pi`, `opencode`, `herdr`, `rex`, `aws`, `node`, `uv` run as the dev user
-- [ ] opencode installer with `--no-modify-path` leaves rc files alone
-- [ ] Rex installer works as root, non-interactively
-- [ ] Hyper-V Manager shows the VM's IP (kvp daemon)
+- [x] Full run via the one-liner from GitHub, no clone (fetches `files/`)
+- [x] Second run from a clone: managed blocks not duplicated, user files
+      untouched, installed tools skipped
+- [x] A run from a clone in a terminal completes (run 4). Run 2 failed in the
+      self-check (SIGPIPE: `docker buildx inspect | awk '...exit'` under
+      `pipefail`). Run 3 hung there: `zsh -i` got the terminal on stdin and was
+      stopped by SIGTTOU (fixed: `as_user` uses `</dev/null`)
+- [x] `as_user` via `runuser`, and `sudo env ...` under sudo-rs
+- [x] uutils coreutils: `install -D -o -g`, `sha256sum` behave
+- [x] SSH key login works; password login refused
+- [x] `qemu-user-binfmt` registers handlers with flag `F`; after a reboot
+      buildx lists amd64 + arm64 and an arm64 container runs
+- [x] Docker repo for `resolute` installs cleanly
+- [x] `devk8s up`: a pod pulls a multi-arch image from `localhost:5001` (kind
+      v0.33, containerd 2.3.4 — the `io.containerd.grpc.v1.cri` patch works).
+      Fixed: `up` now waits for the default service account.
+- [x] zsh is the login shell; `zsh -i` clean; with `CLAUDECODE=1` there are no
+      `cat`/eza aliases
+- [ ] Claude Code's Bash tool really sees no `cat`/`ls` aliases (needs a
+      logged-in session)
+- [ ] `claude-rc start` under `systemctl --user` after a reboot, nobody logged
+      in (needs `claude /login` and `claude-rc first-run` first)
+- [x] `pi`, `opencode`, `herdr`, `aws`, `node`, `uv` run as the dev user
+- [x] opencode installer with `--no-modify-path` leaves rc files alone
+- [x] Rex installer works as root, non-interactively (server not enabled;
+      `rex -S ssh://host` starts one on demand)
+- [x] Hyper-V kvp daemon active
 
 ## Ideas not done yet
 

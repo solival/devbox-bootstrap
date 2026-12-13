@@ -27,7 +27,7 @@ ensure_registry() {
 case "$cmd" in
   up)
     ensure_registry
-    if kind get clusters 2>/dev/null | grep -qx "$name"; then
+    if kind get clusters 2>/dev/null | grep -x "$name" >/dev/null; then
       echo "cluster '$name' already exists"
     else
       {
@@ -66,6 +66,11 @@ YAML
     mkdir -p "$HOME/.kube"
     kind get kubeconfig --name "$name" > "$HOME/.kube/kind-$name.config"
     chmod 600 "$HOME/.kube/kind-$name.config"
+    # A brand-new cluster rejects pods until the default service account exists.
+    for ((i = 0; i < 60; i++)); do
+      kubectl --context "kind-$name" get serviceaccount default >/dev/null 2>&1 && break
+      sleep 1
+    done
     echo "ready: context kind-$name | own kubeconfig: ~/.kube/kind-$name.config | registry: localhost:${REG_PORT}"
     ;;
   down) kind delete cluster --name "$name"; rm -f "$HOME/.kube/kind-$name.config" ;;

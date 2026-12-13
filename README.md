@@ -258,5 +258,5 @@ WSL2 is tied to a Windows user session.
 
 ## Status
 
-Not yet run end-to-end on a real 26.04 VM. The open checks are listed in
-[CLAUDE.md](CLAUDE.md#vm-test-checklist).
+Tested on Ubuntu 26.04.1 under Hyper-V (x86_64). The remaining open checks
+are listed in [CLAUDE.md](CLAUDE.md#vm-test-checklist).
