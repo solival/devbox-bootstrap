@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# bootstrap.sh - https://github.com/solival/dev-vm-bootstrap
+# bootstrap.sh - https://github.com/solival/devbox-bootstrap
 #
 # Turns a fresh Ubuntu Server 26.04 (Hyper-V guest) into an always-on
 # Kubernetes dev box for you and your AI coding agents:
@@ -19,7 +19,7 @@
 #       claude-rc  - git-worktree setup + always-on Claude Remote Control
 #
 # Usage, straight from GitHub (fetches its files/ itself):
-#   curl -fsSL https://raw.githubusercontent.com/solival/dev-vm-bootstrap/main/bootstrap.sh \
+#   curl -fsSL https://raw.githubusercontent.com/solival/devbox-bootstrap/main/bootstrap.sh \
 #     | sudo env GITHUB_KEYS_USER=<your-github-login> bash
 # or from a clone:
 #   sudo env GITHUB_KEYS_USER=<your-github-login> bash bootstrap.sh
@@ -62,7 +62,7 @@ set -Eeuo pipefail
 # -----------------------------------------------------------------------------
 # Config
 # -----------------------------------------------------------------------------
-REPO_SLUG=solival/dev-vm-bootstrap
+REPO_SLUG=solival/devbox-bootstrap
 DEV_USER="${DEV_USER:-${SUDO_USER:-}}"
 GITHUB_KEYS_USER="${GITHUB_KEYS_USER:-}"
 SSH_PUBKEY="${SSH_PUBKEY:-}"

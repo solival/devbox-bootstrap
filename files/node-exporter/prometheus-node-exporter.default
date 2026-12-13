@@ -1,4 +1,4 @@
-# Managed by dev-vm-bootstrap - overwritten on every run.
+# Managed by devbox-bootstrap - overwritten on every run.
 # Read by prometheus-node-exporter.service (EnvironmentFile); systemd splits
 # ARGS on whitespace, so no spaces inside a flag value. No backslashes either:
 # they would need escaping twice.

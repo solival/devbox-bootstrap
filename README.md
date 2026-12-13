@@ -1,4 +1,4 @@
-# dev-vm-bootstrap
+# devbox-bootstrap
 
 One script that turns a fresh **Ubuntu Server 26.04** VM into an always-on
 development box. **AI coding agents** (Claude Code, pi, opencode) work there
@@ -21,7 +21,7 @@ Create the VM (see [VM settings](#vm-settings)), install Ubuntu Server 26.04
 with OpenSSH, log in as your normal user and run — **no clone needed**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/solival/dev-vm-bootstrap/main/bootstrap.sh \
+curl -fsSL https://raw.githubusercontent.com/solival/devbox-bootstrap/main/bootstrap.sh \
   | sudo env GITHUB_KEYS_USER=<your-github-login> TIMEZONE=Pacific/Auckland bash
 sudo reboot
 ```
@@ -31,14 +31,14 @@ version, use the same tag or commit in both places:
 
 ```bash
 REF=v1.0.0
-curl -fsSL "https://raw.githubusercontent.com/solival/dev-vm-bootstrap/$REF/bootstrap.sh" \
+curl -fsSL "https://raw.githubusercontent.com/solival/devbox-bootstrap/$REF/bootstrap.sh" \
   | sudo env BOOTSTRAP_REF=$REF GITHUB_KEYS_USER=<your-github-login> bash
 ```
 
 Or from a clone (uses the local `files/`):
 
 ```bash
-git clone https://github.com/solival/dev-vm-bootstrap.git && cd dev-vm-bootstrap
+git clone https://github.com/solival/devbox-bootstrap.git && cd devbox-bootstrap
 sudo env GITHUB_KEYS_USER=<your-github-login> bash bootstrap.sh
 ```
 
@@ -229,7 +229,7 @@ Docker and kind are excluded. ufw blocks the port unless you allow the
 Prometheus host:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/solival/dev-vm-bootstrap/main/bootstrap.sh \
+curl -fsSL https://raw.githubusercontent.com/solival/devbox-bootstrap/main/bootstrap.sh \
   | sudo env METRICS_ALLOW_FROM=<prometheus-node-ip-or-cidr> bash
 ```
 

@@ -8,7 +8,7 @@ a human and AI coding agents. See README.md for what it installs and why.
 - `bootstrap.sh` — the only entry point. Runs as root via sudo, sets up
   `DEV_USER`. Everything is inside `main()`, called on the last line.
 - `files/` — everything that gets installed as a file. `bootstrap.sh` finds it
-  next to itself, or downloads `solival/dev-vm-bootstrap@$BOOTSTRAP_REF` from
+  next to itself, or downloads `solival/devbox-bootstrap@$BOOTSTRAP_REF` from
   codeload.github.com when piped from curl.
   - `bin/` helper commands → `/usr/local/bin` (`devk8s`, `claude-rc`)
   - `systemd/`, `sysctl/`, `ssh/`, `docker/` system config

@@ -1,4 +1,4 @@
-# Managed by dev-vm-bootstrap - overwritten on every run.
+# Managed by devbox-bootstrap - overwritten on every run.
 # Included from ~/.gitconfig ([include] path = ~/.config/devbox/gitconfig).
 # Your own ~/.gitconfig settings win when they come after the include.
 [init]

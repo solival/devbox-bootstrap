@@ -1,4 +1,4 @@
-# ~/.zshrc - created once by dev-vm-bootstrap; this file is yours.
+# ~/.zshrc - created once by devbox-bootstrap; this file is yours.
 # The shared setup lives in ~/.config/devbox/zshrc and is refreshed on every
 # bootstrap run.
 

@@ -1,4 +1,4 @@
-# Managed by dev-vm-bootstrap - overwritten on every run.
+# Managed by devbox-bootstrap - overwritten on every run.
 # Sourced from ~/.zshrc; put your own settings there, after the source line.
 
 export ZSH="$HOME/.oh-my-zsh"
